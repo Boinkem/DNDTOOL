@@ -1,0 +1,5 @@
+CampaignData/
+tunnel-settings.json
+node_modules/
+*.log
+Thumbs.db
