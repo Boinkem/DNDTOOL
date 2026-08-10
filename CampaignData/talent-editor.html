@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Talent Tree Editor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* ══════════════════════════════════════════════════════════════
+   DESIGN TOKENS — "Arcane Codex": an illuminated grimoire crossed
+   with a modern game-UI skill-tree builder. Cinzel (engraved, ritual)
+   carries titles; Manrope (crisp, humanist) carries every working
+   control so the tool itself still feels efficient to operate; JetBrains
+   Mono marks anything numeric/systemic (levels, AC bonuses) like a
+   readout. Signature move: the live preview renders as a genuine glowing
+   node constellation, not a row of plain circles.
+   ══════════════════════════════════════════════════════════════ */
+:root{
+  --void:#0a0c12; --ink:#11141d; --panel:#161a26; --panel2:#1c2131;
+  --line:#2a3044; --line-soft:#232838;
+  --gold:#f0b93d; --gold-rgb:240,185,61;
+  --arcane:#8b7cf6; --arcane-rgb:139,124,246;
+  --txt:#eef0f6; --muted:#8b93a7;
+  --danger:#f2545b; --success:#3ddc97;
+  --font-display:'Cinzel',serif; --font-ui:'Manrope',sans-serif; --font-mono:'JetBrains Mono',monospace;
+  --tclr:#f0b93d; --tclr-rgb:240,185,61;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;min-height:100vh;color:var(--txt);font-family:var(--font-ui);
+  background:
+    radial-gradient(ellipse 900px 500px at 15% -10%, rgba(var(--arcane-rgb),0.10), transparent 60%),
+    radial-gradient(ellipse 900px 600px at 100% 10%, rgba(var(--gold-rgb),0.07), transparent 55%),
+    var(--void);
+}
+h1,h2,h3{font-family:var(--font-display);color:var(--gold);margin:0 0 8px;letter-spacing:0.3px}
+button,input,select,textarea{font-family:var(--font-ui);color:var(--txt)}
+::selection{background:rgba(var(--gold-rgb),0.35)}
+
+/* ── Buttons ── */
+.btn{
+  background:rgba(255,255,255,0.03);border:1px solid var(--line);color:var(--txt);
+  padding:8px 15px;border-radius:8px;cursor:pointer;font-family:var(--font-ui);font-weight:600;
+  letter-spacing:0.2px;font-size:0.88em;transition:.15s;
+}
+.btn:hover{border-color:var(--gold);color:var(--gold);background:rgba(var(--gold-rgb),0.08)}
+.btn.primary{background:linear-gradient(135deg,var(--gold),#c98f22);border-color:transparent;color:#1a1409;box-shadow:0 2px 12px rgba(var(--gold-rgb),0.25)}
+.btn.primary:hover{filter:brightness(1.08);color:#1a1409;box-shadow:0 4px 18px rgba(var(--gold-rgb),0.4)}
+.btn.ghost{background:transparent;border-color:var(--line)}
+.btn.danger{border-color:var(--danger);color:var(--danger)}
+.btn.danger:hover{background:var(--danger);color:#fff}
+.btn.small{padding:5px 10px;font-size:0.8em}
+.btn:disabled{opacity:0.4;cursor:not-allowed;filter:none;box-shadow:none}
+input[type=file]{display:none}
+
+/* ── Top bar ── */
+.topbar{
+  position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:14px 22px;
+  background:rgba(10,12,18,0.85);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);
+  box-shadow:0 1px 0 rgba(var(--gold-rgb),0.15);
+}
+.topbar-title{display:flex;align-items:center;gap:10px;flex:1}
+.topbar-title h1{font-size:1.25em;margin:0}
+.topbar-title .sub{color:var(--muted);font-size:0.78em;font-weight:500}
+.unsaved-pill{
+  font-family:var(--font-ui);font-size:0.72em;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;
+  color:var(--gold);border:1px solid var(--gold);border-radius:20px;padding:3px 10px;
+  display:none;align-items:center;gap:5px;
+}
+.unsaved-pill::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--gold);box-shadow:0 0 6px var(--gold)}
+.dirty .unsaved-pill{display:inline-flex}
+.status-msg{font-size:0.8em;color:var(--muted);min-width:100px;text-align:right}
+
+/* ── Layout ── */
+.layout{display:flex;min-height:calc(100vh - 63px)}
+.sidebar{width:260px;flex:0 0 260px;background:var(--ink);border-right:1px solid var(--line);padding:16px;overflow-y:auto}
+.sidebar-search{
+  width:100%;padding:9px 12px;margin-bottom:12px;background:rgba(255,255,255,0.03);
+  border:1px solid var(--line);border-radius:9px;font-size:0.88em;font-family:var(--font-ui);
+}
+.sidebar-search:focus{outline:none;border-color:var(--arcane)}
+.sidebar-label{font-size:0.68em;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);font-weight:700;margin:4px 0 8px}
+.class-item{
+  display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;cursor:pointer;margin-bottom:5px;
+  border:1px solid transparent;background:rgba(255,255,255,0.015);transition:background .15s,border-color .15s,transform .12s;
+}
+.class-item:hover{background:rgba(255,255,255,0.05);transform:translateX(2px)}
+.class-item.active{background:linear-gradient(90deg,rgba(var(--gold-rgb),0.14),rgba(var(--gold-rgb),0.02));border-color:var(--gold)}
+.class-emblem{
+  width:32px;height:32px;border-radius:9px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+  font-family:var(--font-display);font-weight:700;font-size:0.85em;color:#0a0d16;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,0.2);
+}
+.class-item-body{flex:1;overflow:hidden}
+.class-item-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:0.93em}
+.class-item-meta{font-size:0.72em;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.override-badge{font-size:0.62em;font-weight:700;letter-spacing:0.4px;text-transform:uppercase;color:var(--gold);border:1px solid var(--gold);border-radius:8px;padding:1px 6px;flex:0 0 auto}
+.add-class-btn{width:100%;margin-top:10px;justify-content:center;display:flex;align-items:center;gap:6px}
+
+/* ── Main panel ── */
+.main{flex:1;padding:26px 34px;overflow-y:auto}
+.empty-hint{color:var(--muted);text-align:center;margin-top:100px;font-size:1em;display:flex;flex-direction:column;align-items:center;gap:10px}
+.empty-hint .glyph{font-size:2.6em;opacity:0.5}
+.fade-in{animation:fadeInUp .28s ease both}
+@keyframes fadeInUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+
+.class-head{
+  display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap;margin-bottom:18px;padding-bottom:18px;
+  border-bottom:1px solid var(--line);
+}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-size:0.68em;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-weight:700}
+.field input[type=text],.field input[type=number],.field select{
+  background:rgba(255,255,255,0.03);border:1px solid var(--line);border-radius:8px;padding:8px 10px;
+  font-size:0.92em;font-family:var(--font-ui);
+}
+.field input[type=text]:focus,.field input[type=number]:focus,.field select:focus,.field input[type=color]:focus{outline:none;border-color:var(--arcane)}
+.field input[type=color]{width:54px;height:38px;padding:2px;background:rgba(255,255,255,0.03);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.class-name-input{font-family:var(--font-display);font-size:1.35em;font-weight:700;color:var(--gold);min-width:230px;background:transparent;border:none;border-bottom:2px solid var(--line);border-radius:0;padding:4px 2px}
+.class-name-input:focus{outline:none;border-bottom-color:var(--gold)}
+.class-actions{margin-left:auto;display:flex;gap:8px}
+
+.help{font-size:0.82em;color:var(--muted);margin:-8px 0 18px;line-height:1.5;max-width:70ch}
+
+.section-title{display:flex;justify-content:space-between;align-items:center;margin:26px 0 12px}
+.section-title h2{font-size:1.05em}
+.section-title .sub{font-size:0.7em;color:var(--muted);font-weight:500;text-transform:none;letter-spacing:0;margin-left:8px}
+
+/* ── Tree cards ── */
+.trees-wrap{display:flex;flex-direction:column;gap:18px}
+.tree-card{
+  background:linear-gradient(160deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:14px;padding:18px 18px 16px;
+  box-shadow:0 1px 0 rgba(255,255,255,0.03) inset;transition:border-color .15s;
+}
+.tree-card:hover{border-color:var(--line-soft)}
+.tree-card-head{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.tree-icon-input{
+  width:44px;height:44px;text-align:center;font-size:1.2em;border-radius:10px;
+  background:rgba(var(--tclr-rgb),0.12);border:1px solid rgba(var(--tclr-rgb),0.4);
+}
+.tree-name-input{
+  flex:1;min-width:140px;font-family:var(--font-display);font-size:1.08em;font-weight:700;color:var(--tclr);
+  background:transparent;border:none;border-bottom:2px solid transparent;padding:4px 2px;
+}
+.tree-name-input:hover,.tree-name-input:focus{outline:none;border-bottom-color:rgba(var(--tclr-rgb),0.5)}
+.talents-grid{display:flex;flex-direction:column;gap:10px}
+
+.talent-row{
+  display:grid;grid-template-columns:56px 1fr 40px;gap:12px;align-items:start;
+  background:rgba(0,0,0,0.18);border:1px solid var(--line);border-left:3px solid var(--tclr);border-radius:10px;
+  padding:12px 14px;transition:background .15s;
+}
+.talent-row:hover{background:rgba(0,0,0,0.28)}
+.lvl-badge{
+  width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-family:var(--font-mono);font-weight:700;color:var(--tclr);font-size:0.95em;
+  background:radial-gradient(circle at 35% 30%,rgba(var(--tclr-rgb),0.35),rgba(0,0,0,0.3) 75%);
+  border:2px solid rgba(var(--tclr-rgb),0.55);
+}
+.talent-fields{display:flex;flex-direction:column;gap:8px}
+.talent-fields input[type=text]{
+  width:100%;background:rgba(255,255,255,0.03);border:1px solid var(--line);border-radius:7px;padding:7px 9px;font-size:0.9em;
+}
+.talent-fields input[type=text]:focus,.talent-fields textarea:focus{outline:none;border-color:var(--arcane)}
+.talent-fields input.name{font-family:var(--font-display);font-weight:700;color:var(--gold);font-size:1.02em}
+.talent-fields textarea{
+  width:100%;background:rgba(255,255,255,0.03);border:1px solid var(--line);border-radius:7px;padding:7px 9px;
+  font-size:0.87em;line-height:1.45;resize:vertical;min-height:44px;font-family:var(--font-ui);
+}
+.mech-row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding-top:2px}
+.mech-row .field{flex-direction:row;align-items:center;gap:7px}
+.mech-row .field label{font-size:0.66em}
+.mech-row input[type=number]{width:64px;font-family:var(--font-mono)}
+.mech-row input[type=text]{width:190px}
+.del-x{
+  background:none;border:1px solid var(--line);color:var(--muted);border-radius:8px;cursor:pointer;
+  height:34px;width:34px;font-size:1.05em;line-height:1;transition:.15s;
+}
+.del-x:hover{background:var(--danger);border-color:var(--danger);color:#fff}
+.add-talent-row{display:flex;gap:8px;align-items:center;margin-top:6px}
+.add-talent-row select{background:rgba(255,255,255,0.03);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-family:var(--font-mono)}
+.add-tree-btn{display:flex;align-items:center;gap:6px}
+
+/* ── Constellation preview (signature element) ── */
+.preview{
+  margin-top:6px;padding:28px 20px;border-radius:16px;display:flex;gap:34px;flex-wrap:wrap;justify-content:center;
+  background:
+    radial-gradient(circle at 50% 0%,rgba(var(--tclr-rgb),0.10),transparent 65%),
+    repeating-linear-gradient(0deg, transparent, transparent 27px, rgba(255,255,255,0.015) 28px),
+    var(--ink);
+  border:1px solid var(--line);
+}
+.pv-col{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:100px}
+.pv-title{font-family:var(--font-display);color:var(--tclr);font-size:0.82em;font-weight:700;margin-bottom:10px;text-align:center}
+.pv-node-wrap{display:flex;flex-direction:column;align-items:center}
+.pv-connector{width:3px;height:16px;background:linear-gradient(var(--tclr),rgba(255,255,255,0.1));animation:pvFlow 2.6s ease-in-out infinite}
+.pv-node{
+  width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.2em;
+  border:2px solid var(--tclr);background:radial-gradient(circle at 35% 30%,rgba(var(--tclr-rgb),0.55),#0d0f16 75%);
+  box-shadow:0 0 12px rgba(var(--tclr-rgb),0.5);position:relative;margin-bottom:13px;cursor:default;
+  animation:pvGlow 3.2s ease-in-out infinite;
+}
+.pv-node-lvl{position:absolute;bottom:-14px;font-size:0.55rem;font-family:var(--font-mono);color:var(--muted);white-space:nowrap}
+@keyframes pvGlow{0%,100%{box-shadow:0 0 10px rgba(var(--tclr-rgb),0.4)}50%{box-shadow:0 0 20px rgba(var(--tclr-rgb),0.85)}}
+@keyframes pvFlow{0%,100%{opacity:0.5}50%{opacity:1}}
+@media (prefers-reduced-motion: reduce){ .pv-node,.pv-connector{animation:none} }
+
+.empty-tree-note{color:var(--muted);font-style:italic;font-size:0.85em;text-align:center;padding:12px}
+
+/* ── Toast ── */
+.toast{
+  position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--gold);
+  color:var(--gold);padding:11px 22px;border-radius:10px;font-family:var(--font-ui);font-weight:600;font-size:0.9em;
+  opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:99;box-shadow:0 8px 30px rgba(0,0,0,0.4);
+}
+.toast.show{opacity:1;transform:translate(-50%,-4px)}
+
+/* ── Modal system (replaces browser prompt()/confirm()) ── */
+.modal-overlay{
+  position:fixed;inset:0;background:rgba(6,7,12,0.72);backdrop-filter:blur(3px);
+  display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .18s;z-index:200;padding:20px;
+}
+.modal-overlay.show{opacity:1;pointer-events:auto}
+.modal-card{
+  background:linear-gradient(165deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:16px;
+  padding:24px 26px;width:min(480px,100%);box-shadow:0 24px 70px rgba(0,0,0,0.55);max-height:85vh;overflow-y:auto;
+  transform:scale(0.97);transition:transform .18s;
+}
+.modal-overlay.show .modal-card{transform:scale(1)}
+.modal-icon{font-size:2em;text-align:center;margin-bottom:8px}
+.modal-title{font-family:var(--font-display);color:var(--gold);font-size:1.15em;margin-bottom:4px}
+.modal-help{color:var(--muted);font-size:0.85em;margin-bottom:14px;line-height:1.4}
+.modal-message{color:var(--txt);font-size:0.96em;line-height:1.55;margin:4px 0 20px}
+.modal-input{
+  width:100%;background:rgba(0,0,0,0.25);border:1px solid var(--line);border-radius:9px;padding:10px 12px;
+  font-family:var(--font-ui);color:var(--txt);font-size:0.94em;
+}
+.modal-input:focus{outline:none;border-color:var(--arcane)}
+.modal-row{display:flex;gap:8px;margin-top:2px}
+.modal-row .modal-input{flex:1}
+.modal-divider{
+  text-align:center;color:var(--muted);font-size:0.68em;text-transform:uppercase;letter-spacing:1.5px;
+  margin:16px 0;font-weight:700;
+}
+.modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+.class-chip-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-top:12px}
+.class-chip{
+  display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;background:rgba(255,255,255,0.025);
+  border:1px solid var(--line);border-radius:11px;cursor:pointer;color:var(--txt);font-family:var(--font-ui);
+  font-weight:600;font-size:0.82em;transition:.15s;
+}
+.class-chip:hover{border-color:var(--gold);background:rgba(var(--gold-rgb),0.08);transform:translateY(-2px)}
+.class-chip-icon{font-size:1.5em}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-title">
+    <h1>🌳 Talent Tree Editor</h1>
+    <span class="sub">campaign-wide · applies to every character</span>
+    <span class="unsaved-pill">Unsaved</span>
+  </div>
+  <span class="status-msg" id="status-msg"></span>
+  <button class="btn small" onclick="doExport()">⬇ Export</button>
+  <label class="btn small" style="margin-bottom:0">⬆ Import<input type="file" accept=".json,application/json" onchange="doImport(event)"></label>
+  <button class="btn primary" id="save-btn" onclick="saveAll()">💾 Save Changes</button>
+</div>
+
+<div class="layout">
+  <div class="sidebar">
+    <input class="sidebar-search" id="class-search" placeholder="🔍 Filter classes..." oninput="renderSidebar()">
+    <div class="sidebar-label">Classes</div>
+    <div id="class-list"></div>
+    <button class="btn add-class-btn" onclick="addClass()">+ Add Class</button>
+  </div>
+  <div class="main" id="main-panel">
+    <div class="empty-hint"><div class="glyph">🌳</div>Select a class on the left, or add a new one, to start editing its talent trees.</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="modal-overlay" id="modal-overlay" onclick="if(event.target===this) closeModal(null)">
+  <div class="modal-card" id="modal-card"></div>
+</div>
+
+<script src="talent_data.js"></script>
+<script>
+/* ══════════════════════════════════════════════════════════════
+   Standalone Talent Tree Editor
+   Lets the DM add/edit/remove classes, trees, and individual talents
+   without hand-editing talent_data.js. Loads that file's TALENT_TREES
+   as a base, layers any previously-saved overrides from the server on
+   top, and on Save writes the *entire* current in-memory tree back to
+   the server as the new override set (talent_data.js itself is never
+   modified -- it just remains the seed for classes never touched here).
+   ══════════════════════════════════════════════════════════════ */
+
+const TALENT_MILESTONES = [3,6,9,12,15];
+
+// Standard 5e classes offered as one-click picks when adding a class,
+// so the name always matches what character sheets actually use instead
+// of relying on the DM to type "Barbarian" exactly right. "Custom" in
+// the add-class modal covers any homebrew class not in this list.
+const STANDARD_CLASSES = ['Artificer','Barbarian','Bard','Cleric','Druid','Fighter','Monk','Paladin','Ranger','Rogue','Sorcerer','Warlock','Wizard'];
+const CLASS_ICONS = {
+  Artificer:'⚙️', Barbarian:'🪓', Bard:'🎻', Cleric:'✨', Druid:'🌿', Fighter:'⚔️',
+  Monk:'👊', Paladin:'🛡️', Ranger:'🏹', Rogue:'🗡️', Sorcerer:'🔥', Warlock:'👁️', Wizard:'📖'
+};
+const CLASS_DEFAULT_COLORS = {
+  Artificer:'#c97b3d', Barbarian:'#c0453c', Bard:'#d46bb0', Cleric:'#e8d199', Druid:'#5f9e4f',
+  Fighter:'#8a8f99', Monk:'#e0a34c', Paladin:'#f0b93d', Ranger:'#4f9e72', Rogue:'#5a5f6b',
+  Sorcerer:'#d1495b', Warlock:'#8b5cf6', Wizard:'#4a7fd4'
+};
+
+let BASE = {};          // untouched talent_data.js content, for "Reset to default"
+let DATA = {};          // live editable copy (base + overrides), this is what gets saved
+let selectedClass = null;
+let dirty = false;
+
+function deepClone(o){ return o == null ? o : JSON.parse(JSON.stringify(o)); }
+
+function markDirty(){
+  dirty = true;
+  document.body.classList.add('dirty');
+}
+function clearDirty(){
+  dirty = false;
+  document.body.classList.remove('dirty');
+}
+function setStatus(msg){
+  document.getElementById('status-msg').textContent = msg || '';
+  if(msg) setTimeout(() => {
+    if(document.getElementById('status-msg').textContent === msg) document.getElementById('status-msg').textContent = '';
+  }, 4000);
+}
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+async function init(){
+  BASE = deepClone(window.TALENT_TREES || {});
+  let overrides = {};
+  try {
+    const res = await fetch('/talent-trees');
+    if(res.ok) overrides = await res.json() || {};
+  } catch(e){ console.error('Could not load talent tree overrides:', e); }
+
+  DATA = deepClone(BASE);
+  Object.keys(overrides).forEach(className => { DATA[className] = overrides[className]; });
+  window._overrideKeys = new Set(Object.keys(overrides));
+
+  renderSidebar();
+}
+
+window.addEventListener('beforeunload', function(e){
+  if(dirty){ e.preventDefault(); e.returnValue = ''; }
+});
+
+/* ── Modal system (styled dialogs instead of browser prompt()/confirm()) ── */
+let _modalResolve = null;
+function openModal(html){
+  document.getElementById('modal-card').innerHTML = html;
+  document.getElementById('modal-overlay').classList.add('show');
+}
+function closeModal(result){
+  document.getElementById('modal-overlay').classList.remove('show');
+  const resolve = _modalResolve;
+  _modalResolve = null;
+  if(resolve) resolve(result);
+}
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape' && document.getElementById('modal-overlay').classList.contains('show')) closeModal(null);
+});
+
+function confirmModal(message, opts){
+  opts = opts || {};
+  return new Promise(resolve => {
+    _modalResolve = resolve;
+    openModal(
+      '<div class="modal-icon">' + (opts.danger === false ? '❓' : '⚠️') + '</div>'
+      + '<div class="modal-message">' + esc(message) + '</div>'
+      + '<div class="modal-actions">'
+      + '<button class="btn ghost" onclick="closeModal(false)">Cancel</button>'
+      + '<button class="btn ' + (opts.danger === false ? 'primary' : 'danger') + '" onclick="closeModal(true)">' + esc(opts.confirmLabel || (opts.danger === false ? 'Confirm' : 'Delete')) + '</button>'
+      + '</div>'
+    );
+  });
+}
+
+function promptModal(title, opts){
+  opts = opts || {};
+  return new Promise(resolve => {
+    _modalResolve = resolve;
+    openModal(
+      '<div class="modal-title">' + esc(title) + '</div>'
+      + (opts.help ? '<div class="modal-help">' + esc(opts.help) + '</div>' : '')
+      + '<input type="text" id="modal-input" class="modal-input" placeholder="' + escAttr(opts.placeholder || '') + '" value="' + escAttr(opts.value || '') + '">'
+      + '<div class="modal-actions">'
+      + '<button class="btn ghost" onclick="closeModal(null)">Cancel</button>'
+      + '<button class="btn primary" onclick="closeModal(document.getElementById(\'modal-input\').value)">' + esc(opts.confirmLabel || 'Add') + '</button>'
+      + '</div>'
+    );
+    setTimeout(() => {
+      const inp = document.getElementById('modal-input');
+      if(!inp) return;
+      inp.focus(); inp.select();
+      inp.addEventListener('keydown', ev => {
+        if(ev.key === 'Enter') closeModal(inp.value);
+      });
+    }, 30);
+  });
+}
+
+// Add-class picker: one-click chips for the standard 5e classes not
+// already on the roster, plus a homebrew text field for anything else.
+function addClassModal(){
+  return new Promise(resolve => {
+    _modalResolve = resolve;
+    const existing = new Set(Object.keys(DATA).filter(n => DATA[n] !== null).map(n => n.toLowerCase()));
+    const available = STANDARD_CLASSES.filter(c => !existing.has(c.toLowerCase()));
+    const chipsHTML = available.length
+      ? available.map(c =>
+          '<button class="class-chip" onclick="closeModal(' + jsStr(c) + ')">'
+          + '<span class="class-chip-icon">' + (CLASS_ICONS[c] || '✨') + '</span>'
+          + '<span>' + esc(c) + '</span></button>'
+        ).join('')
+      : '<div class="modal-help">All standard classes are already on your roster — add a homebrew one below.</div>';
+    openModal(
+      '<div class="modal-title">Add a Class</div>'
+      + '<div class="modal-help">Pick a standard class, or name a homebrew one.</div>'
+      + '<div class="class-chip-grid">' + chipsHTML + '</div>'
+      + '<div class="modal-divider">or homebrew</div>'
+      + '<div class="modal-row">'
+      + '<input type="text" id="custom-class-input" class="modal-input" placeholder="Homebrew class name...">'
+      + '<button class="btn primary" onclick="closeModal((document.getElementById(\'custom-class-input\').value||\'\').trim())">Add</button>'
+      + '</div>'
+      + '<div class="modal-actions"><button class="btn ghost" onclick="closeModal(null)">Cancel</button></div>'
+    );
+    setTimeout(() => {
+      const inp = document.getElementById('custom-class-input');
+      if(!inp) return;
+      inp.addEventListener('keydown', ev => {
+        if(ev.key === 'Enter') closeModal(inp.value.trim());
+      });
+    }, 30);
+  });
+}
+
+/* ── Sidebar ── */
+function renderSidebar(){
+  const list = document.getElementById('class-list');
+  const filter = (document.getElementById('class-search').value || '').toLowerCase().trim();
+  const names = Object.keys(DATA).filter(n => DATA[n] !== null).sort((a,b) => a.localeCompare(b));
+  list.innerHTML = names
+    .filter(n => !filter || n.toLowerCase().includes(filter))
+    .map(name => {
+      const cls = DATA[name];
+      const color = cls.color || '#d4a843';
+      const isOverridden = window._overrideKeys && window._overrideKeys.has(name);
+      const treeCount = Object.keys(cls.trees || {}).length;
+      const talentCount = Object.values(cls.trees || {}).reduce((sum, t) => sum + ((t.talents||[]).length), 0);
+      return '<div class="class-item'+(name===selectedClass?' active':'')+'" onclick="selectClass('+jsStr(name)+')">'
+        + '<span class="class-emblem" style="background:'+esc(color)+';box-shadow:0 0 10px '+esc(color)+'80">'+esc((name||'?').charAt(0).toUpperCase())+'</span>'
+        + '<span class="class-item-body"><span class="class-item-name">'+esc(name)+'</span>'
+        + '<span class="class-item-meta">'+treeCount+' tree'+(treeCount===1?'':'s')+' · '+talentCount+' talent'+(talentCount===1?'':'s')+'</span></span>'
+        + (isOverridden ? '<span class="override-badge" title="Has DM edits">Modified</span>' : '')
+        + '</div>';
+    }).join('') || '<div class="empty-tree-note">No classes match.</div>';
+}
+
+function selectClass(name){
+  selectedClass = name;
+  renderSidebar();
+  renderMain();
+}
+
+async function addClass(){
+  const name = (await addClassModal() || '').trim();
+  if(!name) return;
+  if(DATA[name]){ showToast('That class already exists'); selectClass(name); return; }
+  DATA[name] = { color: CLASS_DEFAULT_COLORS[name] || '#d4a843', trees: {} };
+  window._overrideKeys.add(name);
+  markDirty();
+  selectClass(name);
+}
+
+function renameClass(oldName, newName){
+  newName = (newName || '').trim();
+  if(!newName || newName === oldName) { renderMain(); return; }
+  if(DATA[newName]){ showToast('A class with that name already exists'); renderMain(); return; }
+  const entry = DATA[oldName];
+  delete DATA[oldName];
+  DATA[newName] = entry;
+  if(window._overrideKeys.has(oldName)) window._overrideKeys.delete(oldName);
+  window._overrideKeys.add(newName);
+  selectedClass = newName;
+  markDirty();
+  renderSidebar();
+  renderMain();
+}
+
+async function deleteClass(name){
+  const ok = await confirmModal('Delete all talent trees for "'+name+'"? This cannot be undone until you Save (and even then, only "Export" keeps a backup).');
+  if(!ok) return;
+  if(BASE[name] !== undefined){
+    // talent_data.js still ships this class -- a plain delete here would
+    // just mean the merge in the main app falls back to that base entry,
+    // silently un-deleting it. A null tombstone tells the main app to
+    // remove the class outright even though the base file still has it.
+    DATA[name] = null;
+  } else {
+    delete DATA[name];
+  }
+  window._overrideKeys.add(name); // an explicit deletion is still a DM edit worth saving
+  selectedClass = null;
+  markDirty();
+  renderSidebar();
+  renderMain();
+}
+
+async function resetClassToDefault(name){
+  if(!BASE[name]){
+    const ok = await confirmModal('This class isn\'t part of the built-in talent_data.js, so "reset" will delete it entirely. Continue?');
+    if(!ok) return;
+    delete DATA[name];
+    selectedClass = null;
+  } else {
+    const ok = await confirmModal('Discard all edits to "'+name+'" and revert to the built-in talent_data.js version?', {danger:false, confirmLabel:'Revert'});
+    if(!ok) return;
+    DATA[name] = deepClone(BASE[name]);
+  }
+  window._overrideKeys.delete(name);
+  markDirty();
+  renderSidebar();
+  renderMain();
+}
+
+/* ── Main editor panel ── */
+function renderMain(){
+  const panel = document.getElementById('main-panel');
+  if(!selectedClass || !DATA[selectedClass]){
+    panel.innerHTML = '<div class="empty-hint"><div class="glyph">🌳</div>Select a class on the left, or add a new one, to start editing its talent trees.</div>';
+    return;
+  }
+  const name = selectedClass;
+  const cls = DATA[name];
+  if(!cls.trees) cls.trees = {};
+
+  panel.style.setProperty('--tclr', cls.color || '#d4a843');
+  panel.style.setProperty('--tclr-rgb', hexToRgbStr(cls.color || '#d4a843'));
+
+  let html = '<div class="fade-in">';
+  html += '<div class="class-head">'
+    + '<div class="field"><label>Class Name</label><input type="text" class="class-name-input" value="'+escAttr(name)+'" onchange="renameClass('+jsStr(name)+', this.value)"></div>'
+    + '<div class="field"><label>Theme Color</label><input type="color" value="'+escAttr(cls.color||'#d4a843')+'" onchange="setClassColor('+jsStr(name)+', this.value)"></div>'
+    + '<div class="class-actions">'
+    + '<button class="btn small" onclick="resetClassToDefault('+jsStr(name)+')" title="Discard edits and revert to talent_data.js">↺ Reset to Default</button>'
+    + '<button class="btn small danger" onclick="deleteClass('+jsStr(name)+')">🗑 Delete Class</button>'
+    + '</div></div>';
+
+  html += '<div class="help">Talents lock to character levels 3 / 6 / 9 / 12 / 15 (one Talent Point each) to match the point-gating logic in the main app — each tree can have at most one talent per level, and a deeper talent requires the one before it in the same tree.</div>';
+
+  html += '<div class="section-title"><h2>Talent Trees</h2><button class="btn small add-tree-btn" onclick="addTree('+jsStr(name)+')">+ Add Tree</button></div>';
+
+  const treeNames = Object.keys(cls.trees);
+  if(!treeNames.length){
+    html += '<div class="empty-tree-note">No trees yet — add one to get started.</div>';
+  } else {
+    html += '<div class="trees-wrap">' + treeNames.map(tn => renderTreeCard(name, tn)).join('') + '</div>';
+  }
+
+  html += '<div class="section-title"><h2>Constellation Preview<span class="sub">how this will look to players</span></h2></div>';
+  html += renderPreview(name);
+  html += '</div>';
+
+  panel.innerHTML = html;
+}
+
+function setClassColor(name, color){
+  DATA[name].color = color;
+  window._overrideKeys.add(name);
+  markDirty();
+  renderSidebar();
+  renderMain();
+}
+
+function renderTreeCard(className, treeName){
+  const tree = DATA[className].trees[treeName];
+  if(!tree.talents) tree.talents = [];
+  tree.talents.sort((a,b) => a.level - b.level);
+
+  const usedLevels = tree.talents.map(t => t.level);
+  const availableLevels = TALENT_MILESTONES.filter(l => !usedLevels.includes(l));
+
+  let rowsHTML = tree.talents.map((t, idx) => renderTalentRow(className, treeName, idx, t)).join('');
+  if(!tree.talents.length) rowsHTML = '<div class="empty-tree-note">No talents in this tree yet.</div>';
+
+  const addRow = availableLevels.length
+    ? '<div class="add-talent-row">'
+      + '<select id="addlvl-'+safeId(className)+'-'+safeId(treeName)+'">'
+      + availableLevels.map(l => '<option value="'+l+'">Level '+l+'</option>').join('')
+      + '</select>'
+      + '<button class="btn small" onclick="addTalent('+jsStr(className)+','+jsStr(treeName)+', document.getElementById('+jsStr('addlvl-'+safeId(className)+'-'+safeId(treeName))+').value)">+ Add Talent</button>'
+      + '</div>'
+    : '<div class="help" style="margin:4px 0 0">All 5 milestone levels are used in this tree.</div>';
+
+  return '<div class="tree-card">'
+    + '<div class="tree-card-head">'
+    + '<input type="text" class="tree-icon-input" maxlength="4" value="'+escAttr(tree.icon||'🌿')+'" title="Icon (emoji)" onchange="setTreeField('+jsStr(className)+','+jsStr(treeName)+',\'icon\',this.value)">'
+    + '<input type="text" class="tree-name-input" value="'+escAttr(treeName)+'" onchange="renameTree('+jsStr(className)+','+jsStr(treeName)+', this.value)">'
+    + '<button class="del-x" title="Delete tree" onclick="deleteTree('+jsStr(className)+','+jsStr(treeName)+')">✕</button>'
+    + '</div>'
+    + '<div class="talents-grid">' + rowsHTML + '</div>'
+    + addRow
+    + '</div>';
+}
+
+function renderTalentRow(className, treeName, idx, t){
+  const mech = t.mechanical || {};
+  return '<div class="talent-row">'
+    + '<div class="lvl-badge">L'+t.level+'</div>'
+    + '<div class="talent-fields">'
+    + '<input type="text" class="name" placeholder="Talent name" value="'+escAttr(t.name||'')+'" onchange="setTalentField('+jsStr(className)+','+jsStr(treeName)+','+idx+',\'name\',this.value)">'
+    + '<textarea placeholder="Description (what the talent does, shown to players)" onchange="setTalentField('+jsStr(className)+','+jsStr(treeName)+','+idx+',\'desc\',this.value)">'+esc(t.desc||'')+'</textarea>'
+    + '<textarea placeholder="Design intent / DM notes (optional, shown as flavor text)" onchange="setTalentField('+jsStr(className)+','+jsStr(treeName)+','+idx+',\'intent\',this.value)">'+esc(t.intent||'')+'</textarea>'
+    + '<div class="mech-row">'
+    + '<div class="field"><label>AC Bonus</label><input type="number" step="1" placeholder="e.g. 1" value="'+(typeof mech.ac==='number'?mech.ac:'')+'" onchange="setTalentMechanical('+jsStr(className)+','+jsStr(treeName)+','+idx+',\'ac\',this.value)"></div>'
+    + '<div class="field"><label>Condition (if conditional, e.g. "while raging")</label><input type="text" value="'+escAttr(mech.condition||'')+'" onchange="setTalentMechanical('+jsStr(className)+','+jsStr(treeName)+','+idx+',\'condition\',this.value)"></div>'
+    + '</div>'
+    + '</div>'
+    + '<button class="del-x" title="Delete talent" onclick="deleteTalent('+jsStr(className)+','+jsStr(treeName)+','+idx+')">✕</button>'
+    + '</div>';
+}
+
+async function addTree(className){
+  const name = (await promptModal('New Tree', {placeholder:'e.g. Way of the Storm', confirmLabel:'Add Tree'}) || '').trim();
+  if(!name) return;
+  if(DATA[className].trees[name]){ showToast('A tree with that name already exists'); return; }
+  DATA[className].trees[name] = { icon: '🌿', talents: [] };
+  window._overrideKeys.add(className);
+  markDirty();
+  renderMain();
+}
+function renameTree(className, oldName, newName){
+  newName = (newName || '').trim();
+  if(!newName || newName === oldName){ renderMain(); return; }
+  const trees = DATA[className].trees;
+  if(trees[newName]){ showToast('A tree with that name already exists'); renderMain(); return; }
+  trees[newName] = trees[oldName];
+  delete trees[oldName];
+  window._overrideKeys.add(className);
+  markDirty();
+  renderMain();
+}
+async function deleteTree(className, treeName){
+  const ok = await confirmModal('Delete the "'+treeName+'" tree and all its talents?');
+  if(!ok) return;
+  delete DATA[className].trees[treeName];
+  window._overrideKeys.add(className);
+  markDirty();
+  renderMain();
+}
+function setTreeField(className, treeName, field, value){
+  DATA[className].trees[treeName][field] = value;
+  window._overrideKeys.add(className);
+  markDirty();
+  renderMain();
+}
+
+function addTalent(className, treeName, level){
+  level = parseInt(level);
+  const talents = DATA[className].trees[treeName].talents;
+  if(talents.some(t => t.level === level)){ showToast('That level is already used in this tree'); return; }
+  talents.push({ level, name: '', desc: '', intent: '', mechanical: {} });
+  window._overrideKeys.add(className);
+  markDirty();
+  renderMain();
+}
+async function deleteTalent(className, treeName, idx){
+  const ok = await confirmModal('Delete this talent?');
+  if(!ok) return;
+  DATA[className].trees[treeName].talents.splice(idx, 1);
+  window._overrideKeys.add(className);
+  markDirty();
+  renderMain();
+}
+function setTalentField(className, treeName, idx, field, value){
+  DATA[className].trees[treeName].talents[idx][field] = value;
+  window._overrideKeys.add(className);
+  markDirty();
+  // Don't full re-render on every keystroke-triggering change (onchange
+  // only fires on blur/commit anyway) -- but do refresh the preview text.
+  renderPreviewInPlace(className);
+}
+function setTalentMechanical(className, treeName, idx, field, value){
+  const t = DATA[className].trees[treeName].talents[idx];
+  if(!t.mechanical) t.mechanical = {};
+  if(field === 'ac'){
+    t.mechanical.ac = value === '' ? undefined : parseInt(value);
+    if(t.mechanical.ac === undefined) delete t.mechanical.ac;
+  } else {
+    t.mechanical[field] = value;
+    if(!value) delete t.mechanical[field];
+  }
+  if(Object.keys(t.mechanical).length === 0) delete t.mechanical;
+  window._overrideKeys.add(className);
+  markDirty();
+}
+
+/* ── Live preview (read-only mini render of the node/connector shape) ── */
+function renderPreview(className){
+  const cls = DATA[className];
+  const treeNames = Object.keys(cls.trees);
+  if(!treeNames.length) return '<div class="empty-tree-note">Add a tree above to see a preview.</div>';
+  return '<div class="preview" id="preview-'+safeId(className)+'">' + treeNames.map(tn => renderPreviewCol(cls, tn)).join('') + '</div>';
+}
+function renderPreviewCol(cls, treeName){
+  const tree = cls.trees[treeName];
+  const talents = (tree.talents||[]).slice().sort((a,b)=>a.level-b.level);
+  let nodes = talents.map((t,i) => {
+    let out = '';
+    if(i>0) out += '<div class="pv-connector"></div>';
+    out += '<div class="pv-node-wrap"><div class="pv-node" title="'+escAttr(t.name||'(unnamed)')+'">'+esc(tree.icon||'🌿')+'<span class="pv-node-lvl">L'+t.level+'</span></div></div>';
+    return out;
+  }).join('');
+  if(!talents.length) nodes = '<div class="empty-tree-note" style="padding:6px">empty</div>';
+  return '<div class="pv-col"><div class="pv-title">'+esc(treeName)+'</div>'+nodes+'</div>';
+}
+function renderPreviewInPlace(className){
+  const el = document.getElementById('preview-'+safeId(className));
+  if(!el) return;
+  const cls = DATA[className];
+  const treeNames = Object.keys(cls.trees);
+  el.innerHTML = treeNames.map(tn => renderPreviewCol(cls, tn)).join('');
+}
+
+/* ── Save / Export / Import ── */
+async function saveAll(){
+  setStatus('Saving...');
+  try {
+    const res = await fetch('/talent-trees', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(DATA)
+    });
+    if(!res.ok) throw new Error('Server returned ' + res.status);
+    clearDirty();
+    setStatus('Saved ✓');
+    showToast('Talent trees saved. Reopen a Talent Tree in the main app to see the changes.');
+  } catch(e){
+    console.error('Save failed:', e);
+    setStatus('Save failed');
+    showToast('Save failed: ' + e.message);
+  }
+}
+
+function doExport(){
+  const blob = new Blob([JSON.stringify(DATA, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'talent_trees_export_' + new Date().toISOString().slice(0,10) + '.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function doImport(event){
+  const file = event.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      if(typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('Expected a top-level object keyed by class name');
+      const ok = await confirmModal('Import will merge these classes into the current editor session (existing classes with the same name will be overwritten). Continue?', {danger:false, confirmLabel:'Import'});
+      if(!ok) return;
+      Object.keys(parsed).forEach(className => {
+        DATA[className] = parsed[className];
+        window._overrideKeys.add(className);
+      });
+      markDirty();
+      renderSidebar();
+      renderMain();
+      showToast('Imported ' + Object.keys(parsed).length + ' class(es). Remember to Save.');
+    } catch(e){
+      showToast('Could not import: ' + e.message);
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+/* ── Small helpers ── */
+// Produces a *complete* single-quoted JS string literal (including the
+// quotes), safe to splice directly into an onclick="..." attribute that
+// is itself double-quoted. JSON.stringify() would emit double quotes and
+// break out of that attribute early, so this is used instead everywhere
+// a class/tree/talent name (which may contain quotes or backslashes) is
+// passed as an argument to an inline event handler.
+function jsStr(s){
+  let out = String(s)
+    .replace(/\\/g,'\\\\')
+    .replace(/'/g,"\\'")
+    .replace(/\n/g,'\\n')
+    .replace(/\r/g,'');
+  // HTML-entity-escape afterward, since this literal gets spliced into a
+  // double-quoted onclick="..."/onchange="..." attribute. Without this, a
+  // name containing a literal " (e.g. a tree called Path of the "Chosen")
+  // would close the HTML attribute early even though \' already made it
+  // safe as a *JS* string. The browser decodes these entities before
+  // handing the attribute value to the JS parser, so &quot; becomes " again
+  // right where the JS engine expects it.
+  out = out.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return "'" + out + "'";
+}
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escAttr(s){ return esc(s).replace(/"/g,'&quot;'); }
+function safeId(s){ return String(s).replace(/[^a-z0-9]/gi,'_'); }
+function hexToRgbStr(hex){
+  const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  return m ? (parseInt(m[1],16)+','+parseInt(m[2],16)+','+parseInt(m[3],16)) : '212,168,67';
+}
+
+init();
+</script>
+</body>
+</html>

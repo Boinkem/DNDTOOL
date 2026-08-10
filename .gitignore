@@ -1,4 +1,13 @@
-CampaignData/
+CampaignData/Avatars/
+CampaignData/Backups/
+CampaignData/Data/
+CampaignData/Images/
+CampaignData/LoadingScreens/
+CampaignData/Locations/
+CampaignData/Maps/
+CampaignData/WarTable/
+CampaignData/homebrew/
+CampaignData/reference/
 tunnel-settings.json
 node_modules/
 *.log
